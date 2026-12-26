@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Booking" targetNamespace="urn:coachflow:booking">
+<process id="Invitation" isExecutable="false"><laneSet id="Roles">
+<lane id="Role0" name="Тренер"><flowNodeRef>Step0</flowNodeRef><flowNodeRef>Step1</flowNodeRef></lane>
+<lane id="Role1" name="Клиент"><flowNodeRef>Step3</flowNodeRef><flowNodeRef>Step4</flowNodeRef><flowNodeRef>Step11</flowNodeRef><flowNodeRef>Step12</flowNodeRef></lane>
+<lane id="Role2" name="CoachFlow"><flowNodeRef>Step2</flowNodeRef><flowNodeRef>Step5</flowNodeRef><flowNodeRef>Step6</flowNodeRef><flowNodeRef>Step7</flowNodeRef><flowNodeRef>Step8</flowNodeRef><flowNodeRef>Step9</flowNodeRef><flowNodeRef>Step10</flowNodeRef></lane>
+</laneSet>
+<startEvent id="Step0" name=""><outgoing>Flow0</outgoing></startEvent>
+<userTask id="Step1" name="Назначить занятие"><incoming>Flow0</incoming><outgoing>Flow1</outgoing></userTask>
+<serviceTask id="Step2" name="Создать занятие, пригласить клиента"><incoming>Flow1</incoming><outgoing>Flow2</outgoing></serviceTask>
+<exclusiveGateway id="Step3" name=""><incoming>Flow2</incoming><incoming>Flow12</incoming><outgoing>Flow3</outgoing></exclusiveGateway>
+<userTask id="Step4" name="Нажать «Да»"><incoming>Flow3</incoming><outgoing>Flow4</outgoing></userTask>
+<serviceTask id="Step5" name="Сверить версию и статус участия"><incoming>Flow4</incoming><outgoing>Flow5</outgoing></serviceTask>
+<exclusiveGateway id="Step6" name="Ответ изменился?"><incoming>Flow5</incoming><outgoing>Flow6</outgoing><outgoing>Flow9</outgoing></exclusiveGateway>
+<serviceTask id="Step7" name="Списать занятие"><incoming>Flow6</incoming><outgoing>Flow7</outgoing></serviceTask>
+<serviceTask id="Step8" name="Запустить пересчёт напоминаний и запрос уведомления тренеру"><incoming>Flow7</incoming><outgoing>Flow8</outgoing></serviceTask>
+<exclusiveGateway id="Step9" name=""><incoming>Flow8</incoming><incoming>Flow9</incoming><outgoing>Flow10</outgoing></exclusiveGateway>
+<serviceTask id="Step10" name="Ответить клиенту о подтверждении"><incoming>Flow10</incoming><outgoing>Flow11</outgoing></serviceTask>
+<exclusiveGateway id="Step11" name="Повторить?"><incoming>Flow11</incoming><outgoing>Flow12</outgoing><outgoing>Flow13</outgoing></exclusiveGateway>
+<endEvent id="Step12" name=""><incoming>Flow13</incoming></endEvent>
+<sequenceFlow id="Flow0" sourceRef="Step0" targetRef="Step1" name=""/>
+<sequenceFlow id="Flow1" sourceRef="Step1" targetRef="Step2" name=""/>
+<sequenceFlow id="Flow2" sourceRef="Step2" targetRef="Step3" name=""/>
+<sequenceFlow id="Flow3" sourceRef="Step3" targetRef="Step4" name=""/>
+<sequenceFlow id="Flow4" sourceRef="Step4" targetRef="Step5" name=""/>
+<sequenceFlow id="Flow5" sourceRef="Step5" targetRef="Step6" name=""/>
+<sequenceFlow id="Flow6" sourceRef="Step6" targetRef="Step7" name="Да"/>
+<sequenceFlow id="Flow7" sourceRef="Step7" targetRef="Step8" name=""/>
+<sequenceFlow id="Flow8" sourceRef="Step8" targetRef="Step9" name=""/>
+<sequenceFlow id="Flow9" sourceRef="Step6" targetRef="Step9" name="Нет"/>
+<sequenceFlow id="Flow10" sourceRef="Step9" targetRef="Step10" name=""/>
+<sequenceFlow id="Flow11" sourceRef="Step10" targetRef="Step11" name=""/>
+<sequenceFlow id="Flow12" sourceRef="Step11" targetRef="Step3" name="Да"/>
+<sequenceFlow id="Flow13" sourceRef="Step11" targetRef="Step12" name="Нет"/>
+</process>
+<bpmndi:BPMNDiagram id="View"><bpmndi:BPMNPlane id="Plane" bpmnElement="Invitation">
+<bpmndi:BPMNShape id="LaneShape0" bpmnElement="Role0" isHorizontal="true"><dc:Bounds x="20" y="65" width="820" height="113"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="LaneShape1" bpmnElement="Role1" isHorizontal="true"><dc:Bounds x="20" y="178" width="820" height="183"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="LaneShape2" bpmnElement="Role2" isHorizontal="true"><dc:Bounds x="20" y="361" width="820" height="435"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape0" bpmnElement="Step0"><dc:Bounds x="84" y="106" width="28" height="28"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape1" bpmnElement="Step1"><dc:Bounds x="132" y="88" width="178" height="64"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape2" bpmnElement="Step2"><dc:Bounds x="129" y="386" width="184" height="78"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape3" bpmnElement="Step3" isMarkerVisible="true"><dc:Bounds x="336" y="244" width="44" height="44"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape4" bpmnElement="Step4"><dc:Bounds x="432" y="236" width="168" height="60"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape5" bpmnElement="Step5"><dc:Bounds x="417" y="389" width="198" height="72"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape6" bpmnElement="Step6" isMarkerVisible="true"><dc:Bounds x="492" y="498" width="48" height="48"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape7" bpmnElement="Step7"><dc:Bounds x="407.5" y="577" width="217" height="84"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape8" bpmnElement="Step8"><dc:Bounds x="160" y="577" width="212" height="84"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape9" bpmnElement="Step9" isMarkerVisible="true"><dc:Bounds x="88" y="597" width="44" height="44"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape10" bpmnElement="Step10"><dc:Bounds x="157" y="705" width="236" height="64"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape11" bpmnElement="Step11" isMarkerVisible="true"><dc:Bounds x="670" y="242" width="48" height="48"/></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="Shape12" bpmnElement="Step12"><dc:Bounds x="680" y="318" width="28" height="28"/></bpmndi:BPMNShape>
+<bpmndi:BPMNEdge id="Edge0" bpmnElement="Flow0"><di:waypoint x="112" y="120"/><di:waypoint x="132" y="120"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge1" bpmnElement="Flow1"><di:waypoint x="221" y="152"/><di:waypoint x="221" y="386"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge2" bpmnElement="Flow2"><di:waypoint x="313" y="425"/><di:waypoint x="358" y="425"/><di:waypoint x="358" y="288"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge3" bpmnElement="Flow3"><di:waypoint x="380" y="266"/><di:waypoint x="432" y="266"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge4" bpmnElement="Flow4"><di:waypoint x="516" y="296"/><di:waypoint x="516" y="389"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge5" bpmnElement="Flow5"><di:waypoint x="516" y="461"/><di:waypoint x="516" y="498"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge6" bpmnElement="Flow6"><di:waypoint x="516" y="546"/><di:waypoint x="516" y="577"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge7" bpmnElement="Flow7"><di:waypoint x="407.5" y="619"/><di:waypoint x="372" y="619"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge8" bpmnElement="Flow8"><di:waypoint x="160" y="619"/><di:waypoint x="132" y="619"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge9" bpmnElement="Flow9"><di:waypoint x="492" y="522"/><di:waypoint x="110" y="522"/><di:waypoint x="110" y="597"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge10" bpmnElement="Flow10"><di:waypoint x="110" y="641"/><di:waypoint x="110" y="737"/><di:waypoint x="157" y="737"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge11" bpmnElement="Flow11"><di:waypoint x="393" y="737"/><di:waypoint x="796" y="737"/><di:waypoint x="796" y="266"/><di:waypoint x="718" y="266"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge12" bpmnElement="Flow12"><di:waypoint x="694" y="242"/><di:waypoint x="694" y="202"/><di:waypoint x="358" y="202"/><di:waypoint x="358" y="244"/></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="Edge13" bpmnElement="Flow13"><di:waypoint x="694" y="290"/><di:waypoint x="694" y="318"/></bpmndi:BPMNEdge>
+</bpmndi:BPMNPlane></bpmndi:BPMNDiagram></definitions>
