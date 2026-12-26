@@ -9,7 +9,9 @@
 
 **In the chat with the bot**, clients can accept or decline a session. Coaches see the reply in their calendar and can receive Telegram notifications. Both dashboards also work in a browser.
 
-[Booking](#booking) · [BPMN and UML](#bpmn-and-uml) · [Features](#features) · [Analytics](#analytics) · [Architecture](#architecture) · [AI and APIs](#ai-and-integrations) · [Code quality](#code-quality)
+**Development team size — 1.** My role covers business rules, architecture, frontend and backend development, AI integrations, testing and releases.
+
+[Booking](#booking) · [PostgreSQL](#concurrent-requests-in-postgresql) · [Architecture](#architecture) · [BPMN and UML](#bpmn-and-uml) · [Features](#features) · [Analytics](#analytics) · [AI and APIs](#ai-and-integrations) · [Operations](#operations) · [Code quality](#code-quality)
 
 ## Booking
 
@@ -28,6 +30,56 @@ I modelled the **calendar session**, **participant reply** and **package entry**
 <summary><strong>What happens if the client cancels exactly eight hours ahead?</strong></summary>
 
 The session starts at 18:00. In this example the late window starts less than eight hours before the session. A client cancelling at 10:00 gets the session back. At 10:01 the debit stands. If the coach cancels at 10:01, the session is refunded.
+
+</details>
+
+### Concurrent requests in PostgreSQL
+
+Repeated taps and simultaneous requests were tested separately. The integration test used independent connections to a local PostgreSQL 16.16 instance. The run log from 29 November 2026 records three batches.
+
+| Operation | Concurrent calls | Observed result |
+| --- | --- | --- |
+| Booking the same slot for two clients | 8 | One session was created. The test also verified four conflict responses. |
+| Claiming the right to send the invitation | 6 | One worker acquired the claim. |
+| Accepting the same invitation | 6 | One call changed the participation status. |
+
+This test checks data consistency. It does not measure message delivery or count debits under concurrency.
+
+<details>
+<summary><strong>Protecting the balance and detecting stale invitations</strong></summary>
+
+The bot and the dashboard use the same operation to record a reply. Inside a transaction, PostgreSQL locks the session and participant rows with `SELECT … FOR UPDATE`, then checks the invitation revision and participant state. A concurrent request for the same session waits for the lock and sees the previous change.
+
+On a status transition, a trigger applies the package rules. The debit state and operation history distinguish charges, refunds and repeated replies. The service requests a coach notification only when the status changes.
+
+**Separate sequential balance test.** Three of eight sessions had already been used. After confirmation and a repeated confirmation, four remained. The test moved the session forward an hour and then back to the original time. A decline using the original invitation was rejected as stale. After a decline using the current revision and a repeated decline, five sessions remained.
+
+Comparing start times alone would miss this case. The two reschedules restored the original time but advanced the invitation revision twice.
+
+</details>
+
+## Architecture
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/architecture-m-en.png">
+  <img src="assets/architecture-en.png" alt="The Mini App and web browser call the API, Telegram sends events to the webhook, and the scheduler triggers background jobs. The Next.js application uses PostgreSQL, Supabase and external APIs.">
+</picture>
+
+The Mini App and the browser version share the same Next.js pages and API. I kept calculations and booking rules in separate modules.
+
+- **Signing in through the TMA.** On launch, the Mini App sends `initData` to the server. The server verifies Telegram’s signature and checks the account link. Coaches and clients have separate sign-in flows.
+- **Replying through the bot.** When a client taps “Yes” on an invitation, Telegram sends an event to the CoachFlow webhook. The webhook and the client dashboard call the same confirmation handler. Once the client has accepted, another tap cannot deduct a second session.
+
+<details>
+<summary><strong>Five architecture decisions and when to revisit them</strong></summary>
+
+| Decision | Benefit | Trade-off and reason to reconsider |
+| --- | --- | --- |
+| Next.js for dashboards and server handlers | The browser and Mini App share pages and APIs. Programme assignment rules can be tested independently of React. | Releases are coupled. Consider a separate API if clients need independent release cycles and contract versions. |
+| PostgreSQL for participation and accounting | One transaction can coordinate status, package balance and operation history. | Requests for the same session wait on a shared resource. If latency grows, measure lock waits and transaction duration first. |
+| Supabase Auth and Storage | Existing services handle sessions and files. Access to data and materials is checked for each user. | Role changes require testing both row access and the ability to retrieve the file itself. |
+| Scheduled jobs | Clients can receive a reply without waiting for a digest or the next reminder. | Scheduling frequency limits timing precision. Consider a dedicated queue if delays and retries grow persistently. |
+| PGroonga with optional reranking | Text search runs alongside the coach’s data. Short candidate lists require no model call. | Keyword search can miss paraphrases. Compare hybrid search on queries where a required rule is missing from the first 20 results. |
 
 </details>
 
@@ -169,32 +221,40 @@ The platform also estimates model costs from usage and rates. Actual invoices an
 
 </details>
 
-## Architecture
-
-The Mini App and the browser version share the same Next.js pages and API. I kept calculations and booking rules in separate modules.
-
-- **Signing in through the TMA.** On launch, the Mini App sends `initData` to the server. The server verifies Telegram’s signature and checks the account link. Coaches and clients have separate sign-in flows.
-- **Replying through the bot.** When a client taps “Yes” on an invitation, Telegram sends an event to the CoachFlow webhook. The webhook and the client dashboard call the same confirmation handler. Once the client has accepted, another tap cannot deduct a second session.
-
-| Layer | Example |
-| --- | --- |
-| React and TypeScript | Changing a rep target recalculates the load in the builder without a model call. |
-| Next.js server | Checks roles and organisation scope, receives dashboard actions and bot events. |
-| PostgreSQL and Supabase | Store assignments, replies and ledger entries. A unique session and client pair prevents duplicate participation records. |
-| Background jobs | Prepare digests, evaluate reminder times and handle retries. |
-
 ## AI and integrations
 
 For the progress digest, the service computes metrics from set logs and questionnaires and counts completed workouts. The language model explains the resulting numbers. The service skips the model call when there is no data. Manual refresh requires at least one completed workout over the last seven days. If a digest already exists for that period, the service returns it. A separate weekly summary for the coach has a 24-hour refresh interval.
 
+### RAG for training programmes
+
+**Why keywords alone fell short.** Squats and presses occur in plans with different goals. Strength plans picked up rep ranges intended for other goals. When the goal is recognised, PostgreSQL now filters by category before the model sees the candidates.
+
+1. The service loads up to 60 active universal rules for the coach separately. PGroonga retrieves up to 20 active situational rules from the same coach, ordered by relevance. A recognised goal restricts results to its category and general advice. An unknown goal leaves the category filter off.
+2. With ten or fewer candidates, the service uses the entire list. For a longer list, the service asks DeepSeek to select up to ten rules by index if access is configured. The application removes duplicates and out-of-range indices.
+3. If model access is unconfigured, the model fails or it returns no valid indices, the service takes the first ten search results. Reranking cannot recover a rule missing from the candidate list.
+
 <details>
-<summary><strong>RAG · how coaching rules inform a programme</strong></summary>
+<summary><strong>RAG checks and the economics of an extra model call</strong></summary>
 
-**RAG.** For a strength cycle, the service combines the coach’s universal rules with up to 20 situational candidates retrieved via PGroonga in PostgreSQL. If it recognises a goal, it restricts the search to that category and general advice. When more than ten candidates match, a model selects up to ten. If reranking fails, the service uses the first ten in retrieval order.
+**Verified behaviour.** Nine tests cover response parsing and context assembly. Eight additional local checks with database and model stubs cover the call threshold, result limit, fallback and query parameters.
 
-**Programme generation.** The model creates an outline and fills workouts in stages. This keeps individual responses smaller at the cost of more calls and waiting time. Structure and business checks produce warnings for the coach. Some warnings are advisory.
+| Input | Observed result |
+| --- | --- |
+| 0 or 10 candidates | No reranking call. |
+| 11 candidates with duplicate and out-of-range indices in the response | Two distinct valid rules retained in model order. |
+| 20 candidates, all returned in reverse order | The first ten from the model response were selected. |
+| Model error or no valid indices | The first ten rules in the original retrieval order were kept. |
+| Strength goal or unknown goal | The first query requested strength and general categories. The second had no category restriction. |
+
+**Proposed evaluation.** A coach labels required and prohibited rules for each task in advance. Include paraphrases, ambiguous goals and cases with no applicable rules. Both variants receive the same candidate list. A uses the first ten results. B adds model reranking.
+
+First-stage recall is the number of required rules retrieved divided by the number of required rules in the reference set for that task. For tasks with no required rules, measure unwanted suggestions separately. Compare final recall at ten, prohibited rule counts, the share of programmes accepted without edits and the 95th percentile of time to a complete draft.
+
+**Cost per accepted programme** is the sum of model calls, retries and review time at the coach’s hourly rate, divided by the number of accepted programmes. Prefer the lower-cost variant if quality and latency meet the agreed thresholds. The actual benefit of reranking has yet to be measured.
 
 </details>
+
+**Programme generation.** The model creates an outline and fills workouts in stages. This keeps individual responses smaller at the cost of more calls and waiting time. Structure and business checks produce warnings for the coach. Some warnings are advisory.
 
 <details>
 <summary><strong>REST API and webhooks · verifying a YooKassa payment</strong></summary>
@@ -224,6 +284,34 @@ This example describes the implemented exchange. It involved no live payment.
 | Supabase Auth and Storage | User sessions and stored materials. Access depends on the operation. |
 
 The table describes implemented integrations. The availability of every external service in a live deployment was not tested.
+
+</details>
+
+## Operations
+
+**Programme list.** Opening the list used to trigger three correlated subqueries per programme. On a set of 446 programmes, three grouped aggregates replaced the per-row subqueries. An `EXCEPT` comparison found no differences in results. On 11 September 2026, the SQL query time fell **from 65 to 8 ms** on an otherwise idle server. Full page load time also includes network and rendering costs.
+
+<details>
+<summary><strong>Releases, diagnostics and rollback</strong></summary>
+
+**December 2026 · Vercel.** The 25 December release was checked against a file manifest. After the traffic switch, checks covered application availability, the sign-in page and denial of access to private video without a session. The previous deployment was recorded for rollback. Playback on a phone still required separate verification at that stage.
+
+**September 2026 · VPS and Docker Compose.** This environment used a manually triggered GitHub Actions workflow. It checks the branch and verifies the review status of sensitive changes. An archive of the selected commit is transferred to the server. Before extraction, the workflow checks the archive checksum and verifies that the Docker Compose file, Dockerfile and `package.json` are present. A separate tag preserves the previous image for rollback.
+
+After Docker Compose builds and starts the application, the workflow waits for HTTP `200` from the health check. On failure it prints the last container log entries and fails the step. Background job checks and requests to the entry pages provide additional diagnostic signals.
+
+Reverting the image requires checking compatibility with the current database schema. An application rollback leaves database migrations in place. HTTP `200` alone cannot establish successful sign-in or notification delivery.
+
+</details>
+
+<details>
+<summary><strong>Rehearsing a migration on a restored PostgreSQL database</strong></summary>
+
+On 21 December 2026, a backup was restored in a network-isolated container before a schema change. The objects were restored, but the pre-created database had a different owner. The normal migration role lacked the required permissions.
+
+After aligning database ownership on the copy, the migration was applied and rolled back. Checks covered the exercise count, row-level security (RLS) on both tables, denial of direct access and the permitted operation through a server function.
+
+**Acceptance criteria** include matching control totals, a successful migration under the intended role and preserved access restrictions. The rehearsal covered PostgreSQL. Storage files and full service recovery time were outside its scope.
 
 </details>
 
