@@ -9,8 +9,6 @@
 
 **In the chat with the bot**, clients can accept or decline a session. Coaches see the reply in their calendar and can receive Telegram notifications. Both dashboards also work in a browser.
 
-I designed and built CoachFlow as a solo developer, including the interfaces, server logic, integrations and tests.
-
 [Booking](#booking) · [BPMN and UML](#bpmn-and-uml) · [Features](#features) · [Analytics](#analytics) · [Architecture](#architecture) · [AI and APIs](#ai-and-integrations) · [Code quality](#code-quality)
 
 ## Booking
@@ -231,38 +229,34 @@ The table describes implemented integrations. The availability of every external
 
 ## Code quality
 
-**Local checks on 25 December 2026** · 1,523 tests passed, one skipped. Type checking passed. ESLint reported seven warnings.
+**Distinguishing zero revenue from a failed calculation.** Two tests check the reporting service contract. In the first, the database returns 123,456 kopecks and the service preserves the exact amount. In the second, the query fails. The service raises an error with status `503`, so the interface can distinguish an unavailable report from zero revenue. Both tests use simulated database responses.
 
-Load calculations and version selection can be tested without running the UI. State changes are harder to follow in the larger builder components and Telegram handlers. When splitting those modules, I would retain behavioural tests across the boundary between the interface and business rules.
+**Preventing direct assignment of a shared template.** The API stub returns `409` when the application tries to assign the template directly. If copying also fails, the request log contains exactly two calls — the initial assignment attempt and the copy request. The application retries the assignment only after a successful copy. A separate assertion verifies that the retry uses the copy’s ID.
 
 <details>
-<summary><strong>Vitest, TypeScript and ESLint · scope and limits</strong></summary>
+<summary><strong>Four more business rule checks</strong></summary>
 
-| Check | Result |
-| --- | --- |
-| Vitest | 163 files. 1,523 of 1,524 tests passed, one skipped, zero failures. |
-| TypeScript | Strict mode. Type checking passed. Some local exceptions to the lint rule for explicit `any` remain. |
-| ESLint | Zero errors and seven warnings about image elements in the application source. |
+| Scenario and method | Result | Design decision |
+| --- | --- | --- |
+| Two consecutive “Yes” taps in Telegram, with simulated database and Telegram responses. | The handler requested two replies to the client and one notification to the coach. | Reply to each tap. Notify the coach only when participation status changes. |
+| Editing a programme for one of three clients. Three recipient selections tested. | Selecting one client yields a separate copy, selecting all three keeps the shared version, and an empty selection requires clarification. | Select the programme version before saving so that only the intended clients receive the changes. |
+| Three of five steps marked complete in a test workout, with two sets also logged for the second step. | 60% progress, one workout started, none completed. | Count distinct steps with logged activity. Track workout completion separately. |
+| An 18:00 session with an eight-hour cancellation window. Reviewed the debit rule and checked boundary values. | A client cancelling at 10:00 retains 8 of 8 sessions. At 10:01, 7 of 8 remain. If the coach cancels at 10:01, 8 of 8 remain. | Check who cancelled. Under this policy, a client cancellation is late only when less than eight hours remain. |
 
-The skip concerns a specific exception for an avatar operation. Test counts do not measure code coverage. The checks ran against a local working copy. They cannot establish message delivery, provider availability or performance under load.
+The Telegram handler test counts send requests. Actual message delivery and debits in PostgreSQL require separate verification.
 
 </details>
 
 <details>
-<summary><strong>How I test changes · six scenarios</strong></summary>
+<summary><strong>Local check results · Vitest, TypeScript and ESLint</strong></summary>
 
-I start with the result a user can observe. For a corrected meal, I check the individual entry, the daily total and what the user sees after reopening the tab.
-
-| Condition | Expected behaviour | Verification |
+| Check | Result | Implication |
 | --- | --- | --- |
-| A reply is repeated | No second coach notification requested | Handler test with a simulated database response |
-| One of three clients is selected | Choose a separate copy | Local call to the version selection function |
-| Template copy fails | The original template stays unassigned | Failure test |
-| Five events on three of five steps | 60% progress, zero completions | Synthetic records |
-| Revenue query fails | Failure does not appear as zero revenue | Simulated error |
-| Exactly eight hours remain | The selected policy refunds the session | Review of the accounting condition |
+| Vitest · 25 Dec 2026 | 163 files, 1,523 tests passed, one skipped, zero failures. | The write restriction check excludes an avatar operation. This check provides no evidence for that case. |
+| TypeScript · 25 Dec 2026 | Strict mode, no type errors. | Explicit `any` types limit static checks. Tests with simulated failures verify error handling. |
+| ESLint · 25 Dec 2026 | Zero errors in the application source. Seven warnings for `@next/next/no-img-element`. | Each occurrence needs a review of download size and whether Next.js image optimisation would help. |
 
-The repeated reply test uses a mock database response. It checks that the handler does not request another coach notification. I also replayed two taps using simulated database and Telegram responses. The handler requested two messages to the client and one to the coach. I reviewed the debit rule in PostgreSQL separately.
+**Targeted rerun on 26 Dec 2026.** Across six test files covering invitations, programme assignments and versions, financial reports and write restrictions, 51 tests passed. The same avatar check was skipped. Code coverage and performance under load were not measured.
 
 </details>
 
