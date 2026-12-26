@@ -5,7 +5,11 @@
   <img src="assets/cover-en.png" alt="CoachFlow · Training plans, bookings and progress">
 </picture>
 
-**CoachFlow** brings a coach’s calendar, session packages and workout logs together. I designed and built the product as a solo developer, including the interfaces, server logic, integrations and tests.
+**Telegram is the main interface for coaches and clients using CoachFlow.** Coaches use the **Telegram Mini App (TMA)** to manage their calendars and session packages and build training plans. Clients open their workouts in the same Mini App and log weights and reps for each set.
+
+**In the chat with the bot**, clients can accept or decline a session. Coaches see the reply in their calendar and can receive Telegram notifications. Both dashboards also work in a browser.
+
+I designed and built CoachFlow as a solo developer, including the interfaces, server logic, integrations and tests.
 
 [Booking](#booking) · [BPMN and UML](#bpmn-and-uml) · [Features](#features) · [Analytics](#analytics) · [Architecture](#architecture) · [AI and APIs](#ai-and-integrations) · [Code quality](#code-quality)
 
@@ -169,7 +173,10 @@ The platform also estimates model costs from usage and rates. Actual invoices an
 
 ## Architecture
 
-The UI and server endpoints share one Next.js application. I isolated calculations and business rules in separate modules. For example, approving a booking from Telegram or the calendar invokes the same operation. That gives both interfaces the same behaviour to test.
+The Mini App and the browser version share the same Next.js pages and API. I kept calculations and booking rules in separate modules.
+
+- **Signing in through the TMA.** On launch, the Mini App sends `initData` to the server. The server verifies Telegram’s signature and checks the account link. Coaches and clients have separate sign-in flows.
+- **Replying through the bot.** When a client taps “Yes” on an invitation, Telegram sends an event to the CoachFlow webhook. The webhook and the client dashboard call the same confirmation handler. Once the client has accepted, another tap cannot deduct a second session.
 
 | Layer | Example |
 | --- | --- |
@@ -210,7 +217,8 @@ This example describes the implemented exchange. It involved no live payment.
 
 | Service | Purpose and limit |
 | --- | --- |
-| Telegram Bot API and Mini App | Invitations, replies, voice commands and reminders. Linking an account and delivering a message are checked separately. |
+| Telegram Mini App (TMA) | Opens the dashboard inside Telegram. The app adapts to the available viewport height and handles Telegram’s Back button. |
+| Telegram Bot API | Invitations, replies, voice commands and reminders. Linking an account and delivering a message are checked separately. |
 | Deepgram | Transcribes voice commands. Separate logic determines what should change. |
 | DeepSeek | Programme drafts, parsing, summaries and nutrition estimates. Outputs may require review. |
 | Gemini and Qwen | The code includes Gemini OCR and an optional Qwen fallback for meal estimates. |
