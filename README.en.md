@@ -317,34 +317,41 @@ After aligning database ownership on the copy, the migration was applied and rol
 
 ## Code quality
 
-**Distinguishing zero revenue from a failed calculation.** Two tests check the reporting service contract. In the first, the database returns 123,456 kopecks and the service preserves the exact amount. In the second, the query fails. The service raises an error with status `503`, so the interface can distinguish an unavailable report from zero revenue. Both tests use simulated database responses.
+**Before implementation**, I document what should change and which behaviour must stay intact. For an API, that includes inputs, permissions, the operation’s result and error responses. These requirements guide the acceptance checks.
 
-**Preventing direct assignment of a shared template.** The API stub returns `409` when the application tries to assign the template directly. If copying also fails, the request log contains exactly two calls — the initial assignment attempt and the copy request. The application retries the assignment only after a successful copy. A separate assertion verifies that the retry uses the copy’s ID.
+**During code review**, I trace the change from the UI to the database write. I check where each decision belongs, which handlers rely on the same rule and how the operation handles retries. I extract calculations and selection rules from React components into standalone functions so I can test boundary values without a browser or database.
+
+**Before a commit**, a local Husky hook automatically runs `tsc --noEmit`. TypeScript strict mode is enabled. A type error stops the commit.
+
+### How I decide whether to release
+
+ESLint, Vitest and the build run separately from the commit hook.
+
+1. **Static analysis.** I compare the ESLint report with the baseline. Next.js, TypeScript and React rules flag unused variables, explicit `any` and incorrect use of React hooks. I fix new errors and review warnings and rule exceptions separately.
+2. **Regression testing.** I run the affected Vitest tests and related scenarios, then the full suite. Transactions and locks have separate PostgreSQL checks. When a check fails, I isolate the smallest reproducible case and rerun it after the fix.
+3. **Build and acceptance.** I build the application with `next build`. For UI changes, I check the main flow, failure handling and retries in the browser. Changes to access controls get a separate security review.
+4. **Release.** I hold the release if the build fails, access control breaks or an acceptance criterion is unmet. After the fix, I rerun the affected checks. Once deployed, I check availability, logs and the steps of the user journey that I can verify in that environment.
 
 <details>
-<summary><strong>Four more business rule checks</strong></summary>
+<summary><strong>How code review changed programme assignment</strong></summary>
 
-| Scenario and method | Result | Design decision |
-| --- | --- | --- |
-| Two consecutive “Yes” taps in Telegram, with simulated database and Telegram responses. | The handler requested two replies to the client and one notification to the coach. | Reply to each tap. Notify the coach only when participation status changes. |
-| Editing a programme for one of three clients. Three recipient selections tested. | Selecting one client yields a separate copy, selecting all three keeps the shared version, and an empty selection requires clarification. | Select the programme version before saving so that only the intended clients receive the changes. |
-| Three of five steps marked complete in a test workout, with two sets also logged for the second step. | 60% progress, one workout started, none completed. | Count distinct steps with logged activity. Track workout completion separately. |
-| An 18:00 session with an eight-hour cancellation window. Reviewed the debit rule and checked boundary values. | A client cancelling at 10:00 retains 8 of 8 sessions. At 10:01, 7 of 8 remain. If the coach cancels at 10:01, 8 of 8 remain. | Check who cancelled. Under this policy, a client cancellation is late only when less than eight hours remain. |
+**Finding.** The rule preventing direct assignment of a shared template lived in the direct assignment handler. Assigning a programme as part of a product took a different path. Fixing one handler left the other entry point without the same check.
 
-The Telegram handler test counts send requests. Actual message delivery and debits in PostgreSQL require separate verification.
+**Change.** Both paths use a shared server function that enforces the rule before inserting a programme assignment. For direct assignments, the UI requests a copy only when the server returns the template-specific error code. Other `409` responses do not trigger copying.
+
+**Regression checks.** Server tests use a database stub to count attempted writes. A template or another client’s personal programme must trigger zero inserts. An eligible programme must trigger exactly one. Client tests check the request sequence. A failed copy must stop the assignment retry.
 
 </details>
 
 <details>
-<summary><strong>Local check results · Vitest, TypeScript and ESLint</strong></summary>
+<summary><strong>Turning a video delivery defect into a regression test</strong></summary>
 
-| Check | Result | Implication |
-| --- | --- | --- |
-| Vitest · 25 Dec 2026 | 163 files, 1,523 tests passed, one skipped, zero failures. | The write restriction check excludes an avatar operation. This check provides no evidence for that case. |
-| TypeScript · 25 Dec 2026 | Strict mode, no type errors. | Explicit `any` types limit static checks. Tests with simulated failures verify error handling. |
-| ESLint · 25 Dec 2026 | Zero errors in the application source. Seven warnings for `@next/next/no-img-element`. | Each occurrence needs a review of download size and whether Next.js image optimisation would help. |
+1. **Reproduce.** All 62 existing video tests passed. A local check used a simulated Telegram response and the same MP4 file. A path with a file extension returned HTTP `200`. A path without one returned `503`.
+2. **Isolate.** Both path variants were added to the test fixtures. Three tests reproduced the defect in video delivery, format validation and draft storage before the fix.
+3. **Fix.** The handler now accepts both path variants. It still validates the file’s format and size.
+4. **Retest.** All 69 video tests passed. In a local build with Telegram and the database simulated, both paths returned identical bytes. Separate requests verified access denial for a missing session and for another user’s account.
 
-**Targeted rerun on 26 Dec 2026.** Across six test files covering invitations, programme assignments and versions, financial reports and write restrictions, 51 tests passed. The same avatar check was skipped. Code coverage and performance under load were not measured.
+These results are from 25 December 2026. Playback on a physical device requires a separate acceptance check.
 
 </details>
 
